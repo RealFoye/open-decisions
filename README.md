@@ -28,11 +28,18 @@ open-decisions 把它做成一个可以自己部署的服务：
 ## 快速开始
 
 ```bash
-git clone https://github.com/RealFoye/open-decisions.git && cd open-decisions
-pip install -e ".[local,server]"        # CPU 用户可先装 CPU 版 torch；Claude 后端另装 ".[anthropic]"
+pip install "open-decisions[local,server]"   # CPU 用户可先装 CPU 版 torch；要用 Claude 后端再加上 anthropic
 
 opendecisions serve --model Qwen/Qwen2.5-1.5B-Instruct --port 8000
-curl -s localhost:8000/v1beta/decisions -H 'content-type: application/json' -d @examples/request.json
+curl -s localhost:8000/v1beta/decisions -H 'content-type: application/json' \
+  -d '{"input": "The lamp arrived cracked. I want my money back.", "questions": {"wants_refund": {"type": "noul", "instructions": "The customer asks for a refund."}}}'
+```
+
+想改代码，或者跑仓库里的例子（`examples/`）和基准（`benchmarks/`），就从源码装：
+
+```bash
+git clone https://github.com/RealFoye/open-decisions.git && cd open-decisions
+pip install -e ".[dev]"
 ```
 
 ```python
@@ -67,7 +74,7 @@ r.answers["urgency"].score          # 按概率加权的等级期望值
 
 `local` 是默认后端，不需要任何 API key，下面所有真实模型的结果都来自它。`openai` 和 `anthropic` 是**可选**后端：
 
-- 调用 OpenAI 需要 `OPENAI_API_KEY`（指向自己部署的 vLLM / Ollama 时可以不填，用 `OPENAI_BASE_URL` 或配置里的 `base_url` 指过去）；调用 Claude 需要 `pip install -e ".[anthropic]"` 和 `ANTHROPIC_API_KEY`。
+- 调用 OpenAI 需要 `OPENAI_API_KEY`（指向自己部署的 vLLM / Ollama 时可以不填，用 `OPENAI_BASE_URL` 或配置里的 `base_url` 指过去）；调用 Claude 需要 `pip install "open-decisions[anthropic]"` 和 `ANTHROPIC_API_KEY`。
 - 这两个后端目前只用模拟的 HTTP 响应 / 假客户端做了单元测试（`tests/test_remote_backends.py`），**还没有在真实 API 上跑过**。不配置它们不影响其他功能。
 
 | 后端 | 概率从哪来 | 共享前缀怎么复用 | 说明 |
@@ -207,14 +214,17 @@ What it adds over thin "call the API and read logprobs" wrappers:
 ### Quick start
 
 ```bash
-pip install -e ".[local,server]"
+pip install "open-decisions[local,server]"
 opendecisions serve --model Qwen/Qwen2.5-1.5B-Instruct
-curl -s localhost:8000/v1beta/decisions -H 'content-type: application/json' -d @examples/request.json
+curl -s localhost:8000/v1beta/decisions -H 'content-type: application/json' \
+  -d '{"input": "The lamp arrived cracked. I want my money back.", "questions": {"wants_refund": {"type": "noul", "instructions": "The customer asks for a refund."}}}'
 ```
+
+To change the code or run the examples (`examples/`) and benchmarks (`benchmarks/`), install from source: `git clone https://github.com/RealFoye/open-decisions.git && cd open-decisions && pip install -e ".[dev]"`.
 
 ### Where the probabilities come from
 
-`local` is the default backend and needs no API key; every real-model result below comes from it. `openai` and `anthropic` are **optional**: they need `OPENAI_API_KEY` (not required for a self-hosted vLLM / Ollama endpoint set via `OPENAI_BASE_URL` or `base_url`) and `pip install -e ".[anthropic]"` plus `ANTHROPIC_API_KEY`. Both are unit-tested against mocked HTTP responses and a fake client only (`tests/test_remote_backends.py`) and **have not yet been run against the real APIs**. Nothing else depends on them.
+`local` is the default backend and needs no API key; every real-model result below comes from it. `openai` and `anthropic` are **optional**: they need `OPENAI_API_KEY` (not required for a self-hosted vLLM / Ollama endpoint set via `OPENAI_BASE_URL` or `base_url`) and `pip install "open-decisions[anthropic]"` plus `ANTHROPIC_API_KEY`. Both are unit-tested against mocked HTTP responses and a fake client only (`tests/test_remote_backends.py`) and **have not yet been run against the real APIs**. Nothing else depends on them.
 
 | Backend | Probabilities | Prefix reuse |
 |---|---|---|
