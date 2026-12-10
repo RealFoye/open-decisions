@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,8 +8,20 @@ version = "0.1.0"
 description = "Self-hosted Decisions API: calibrated probabilities for hundreds of yes/no, choice and rating questions in one pass, with shared-prefix KV reuse."
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "RealFoye" }]
 requires-python = ">=3.10"
 keywords = ["llm", "classification", "calibration", "kv-cache", "llm-as-a-judge", "routing", "decisions-api"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
   "pydantic>=2.5",
   "numpy>=1.24",
@@ -22,6 +34,11 @@ server = ["fastapi>=0.110", "uvicorn>=0.27"]
 anthropic = ["anthropic>=0.40"]
 all = ["open-decisions[local,server,anthropic]"]
 dev = ["open-decisions[all]", "pytest>=8", "tokenizers>=0.19"]
+
+[project.urls]
+Homepage = "https://github.com/RealFoye/open-decisions"
+Repository = "https://github.com/RealFoye/open-decisions"
+Issues = "https://github.com/RealFoye/open-decisions/issues"
 
 [project.scripts]
 opendecisions = "opendecisions.cli:main"

@@ -1,0 +1,48 @@
+name: publish
+
+# Publishes to PyPI when a GitHub Release is published (tag like v0.1.0).
+# Uses PyPI trusted publishing: no API token is stored in this repository.
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the release tag matches the package version
+        run: |
+          ver=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$tag" != "$ver" ]; then
+            echo "::error::release tag $GITHUB_REF_NAME does not match pyproject version $ver"; exit 1
+          fi
+          if ! grep -q "__version__ = \"$ver\"" src/opendecisions/__init__.py; then
+            echo "::error::src/opendecisions/__init__.py __version__ is not $ver"; exit 1
+          fi
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/open-decisions
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
