@@ -48,6 +48,44 @@ def test_ensemble_averages():
     assert r.answers["easy"].noul == pytest.approx(0.5) and r.answers["easy"].backend == "ensemble"
 
 
+@pytest.mark.parametrize("strategy", ["cascade", "ensemble"])
+def test_warm_cache_reported_through_orchestration(strategy):
+    engine = build({"strategy": strategy, "stages": [{"model": "tiny-random"}]})
+    request = DecisionRequest(input="same ticket", questions=QS)
+    first = engine.decide(request).usage
+    second = engine.decide(request).usage
+    assert not first.prefix_cache_hit and first.prefix_tokens_reused > 0
+    assert second.prefix_cache_hit and second.prefix_tokens_reused == 2 * second.prefix_tokens
+
+
+@pytest.mark.parametrize("weights", [(0, 0), (-1, 2), (1, float("nan")), (float("inf"), 1)])
+def test_bad_ensemble_weights_rejected_before_scoring(weights):
+    backend = FixedBackend("a", {})
+    with pytest.raises(ValueError, match="weight"):
+        Orchestrator([Stage(DecisionService(backend), weight=w) for w in weights], strategy="ensemble")
+    assert not backend.seen
+
+
+def test_tiny_positive_ensemble_weight_not_lost_to_underflow():
+    backend = FixedBackend("tiny", {"easy": [0., 0.]})
+    orch = Orchestrator([Stage(DecisionService(backend), weight=5e-324)], "ensemble")
+    r = orch.decide(DecisionRequest(input="x", questions={"easy": QS["easy"]}))
+    assert r.answers["easy"].noul == 0.5
+
+
+def test_ensemble_skips_zero_weight_and_preserves_estimator():
+    class Verbalized(FixedBackend):
+        def score(self, input_text, tasks):
+            return BackendResult([TaskScore([0., 1.], method="verbalized", estimated=True) for _ in tasks],
+                                 Usage(remote_calls=1))
+
+    off = FixedBackend("off", {"easy": [1., 0.]})
+    stages = [Stage(DecisionService(off), weight=0), Stage(DecisionService(Verbalized("v", {})))]
+    r = Orchestrator(stages, "ensemble").decide(DecisionRequest(input="x", questions={"easy": QS["easy"]}))
+    assert not off.seen and r.usage.remote_calls == 1
+    assert r.answers["easy"].estimated and r.answers["easy"].method == "verbalized"
+
+
 @pytest.fixture(scope="module")
 def http():
     engine = build({"backend": "local", "model": "tiny-random"})
@@ -67,6 +105,8 @@ def test_server_and_client(http, questions):
 def test_server_rejects_bad_requests(http):
     bad_key = http.post("/v1/decisions", json={"input": "hi", "questions": {"no spaces!": QS["easy"]}})
     assert bad_key.status_code == 422
+    newline = http.post("/v1/decisions", json={"input": "hi", "questions": {"bad\n": QS["easy"]}})
+    assert newline.status_code == 422
     one_option = http.post("/v1/decisions", json={"input": "hi", "questions": {
         "q": {"type": "choice", "instructions": "x", "options": {"only": ""}}}})
     assert one_option.status_code == 422

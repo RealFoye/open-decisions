@@ -35,9 +35,9 @@ class DecisionService:
         probs = [self.calibrator.apply(t.question.type, s.log_scores) for t, s in zip(tasks, res.scores)]
         if self.contextual:
             cf = self.backend.score(CONTENT_FREE_INPUT, tasks)
-            res.usage.total_input_tokens += cf.usage.total_input_tokens
-            res.usage.total_tokens += cf.usage.total_tokens
+            res.usage.add(cf.usage)
             for i, (t, s) in enumerate(zip(tasks, cf.scores)):
+                res.scores[i].include_provenance(s)
                 prior = self.calibrator.apply(t.question.type, s.log_scores)
                 p = probs[i] / np.maximum(prior, 1e-9)
                 probs[i] = p / p.sum()

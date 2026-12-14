@@ -86,7 +86,7 @@ class DecisionRequest(_Base):
         if not 1 <= len(v) <= MAX_QUESTIONS:
             raise ValueError(f"need 1..{MAX_QUESTIONS} questions, got {len(v)}")
         for k in v:
-            if not KEY_RE.match(k):
+            if not KEY_RE.fullmatch(k):
                 raise ValueError(f"question key {k!r} must match [A-Za-z0-9_-]{{1,64}}")
         return v
 
@@ -106,8 +106,8 @@ class _AnswerBase(_Base):
     method: Method = "logprob"
     estimated: bool = Field(
         default=False,
-        description="True when probabilities were estimated (sampling / verbalized) "
-        "because the backend exposes no token log-probabilities.",
+        description="True when any contributing score was estimated via sampling, "
+        "verbalized probabilities, or a missing-label top-k floor.",
     )
     backend: str | None = None
     escalated: bool = False
@@ -145,6 +145,16 @@ class Usage(_Base):
     total_output_tokens: int = 0
     total_tokens: int = 0
     remote_calls: int = 0
+
+    def add(self, other: "Usage") -> None:
+        """Combine independent calls; prefix length is a maximum, not a cost."""
+        self.total_input_tokens += other.total_input_tokens
+        self.total_output_tokens += other.total_output_tokens
+        self.total_tokens += other.total_tokens
+        self.prefix_tokens = max(self.prefix_tokens, other.prefix_tokens)
+        self.prefix_tokens_reused += other.prefix_tokens_reused
+        self.prefix_cache_hit |= other.prefix_cache_hit
+        self.remote_calls += other.remote_calls
 
     @model_validator(mode="after")
     def _total(self) -> "Usage":

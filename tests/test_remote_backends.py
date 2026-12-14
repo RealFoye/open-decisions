@@ -52,6 +52,7 @@ def test_openai_logprobs():
     assert lang.choice == "fr"  # options sorted: en=A, fr=B, zh=C
     assert lang.probabilities["fr"] > 0.9 and lang.probabilities["zh"] < lang.probabilities["en"]
     assert not spam.estimated and spam.method == "logprob"
+    assert lang.estimated and lang.method == "logprob"  # C required a top-k floor
     assert r.usage.remote_calls == 2 and r.usage.prefix_tokens_reused == 64
     assert all(c["max_tokens"] == 1 and c["top_logprobs"] == 20 for c in calls)
 
@@ -66,6 +67,27 @@ def test_openai_falls_back_to_sampling_without_logprobs():
     # 8 x A, 1 x B, 1 invalid; Dirichlet(0.5): (8.5, 1.5, 0.5) / 10.5
     assert lang.probabilities["en"] == pytest.approx(8.5 / 10.5, abs=1e-4)
     assert r.usage.remote_calls == 4
+
+
+def test_contextual_prior_usage_and_sampling_provenance():
+    def handler(req: httpx.Request):
+        body = json.loads(req.content)
+        is_prior = "### Input\nN/A\n" in body["messages"][1]["content"]
+        # Only the content-free prior needs a second, sampling-based call.
+        top = [{"token": t, "logprob": math.log(0.5)} for t in ("Yes", "No")]
+        lp = None if is_prior else {"content": [{"top_logprobs": top}]}
+        choice = {"message": {"content": "Yes"}, "logprobs": lp}
+        usage = {"prompt_tokens": 6, "completion_tokens": 2,
+                 "prompt_tokens_details": {"cached_tokens": 4 if is_prior else 0}}
+        return httpx.Response(200, json={"choices": [choice], "usage": usage})
+
+    b = OpenAICompatBackend("m", api_key="", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    req = DecisionRequest(input="hello", questions={"spam": QS["spam"]})
+    r = DecisionService(b, contextual=True).decide(req)
+    assert r.usage.remote_calls == 3
+    assert (r.usage.total_input_tokens, r.usage.total_output_tokens, r.usage.total_tokens) == (18, 6, 24)
+    assert r.usage.prefix_cache_hit and r.usage.prefix_tokens_reused == 8
+    assert r.answers["spam"].estimated and r.answers["spam"].method == "sampling"
 
 
 class _FakeMessages:

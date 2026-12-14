@@ -68,7 +68,9 @@ r.answers["urgency"].score          # 按概率加权的等级期望值
 | `choice` 单选 | `instructions`、`options: {key: 描述}`（2–255 个，按 UTF-8 字节序排序） | `choice`、`probabilities`、`confidence` |
 | `score` 打分 | `instructions`、`levels: [等级 0 描述, 等级 1 描述, …]` | `score`（期望等级）、`probabilities`、`legend`、`confidence` |
 
-每个答案还带 `method`（`logprob` / `sampling` / `verbalized`）、`estimated`（是否是估计值）、`backend`、`escalated`。`usage` 里有 `prefix_tokens`、`prefix_tokens_reused`、`prefix_cache_hit`，可以直接看到复用了多少计算。限制和 Gemini 一致：每次 1–1000 题，题目 key 匹配 `[A-Za-z0-9_-]{1,64}`。
+每个答案还带 `method`（`logprob` / `sampling` / `verbalized`）、`estimated`（是否是估计值）、`backend`、`escalated`。每次 1–1000 题，题目 key 匹配 `[A-Za-z0-9_-]{1,64}`。
+
+`usage` 汇总实际执行的各级后端和 contextual 校准的额外调用。任一调用命中缓存，`prefix_cache_hit` 就为真；`prefix_tokens` 取最长前缀，`prefix_tokens_reused` 累加复用量。冷启动时，同一请求的多道题也能共享前缀，所以复用量可以大于零而命中标记仍为假。
 
 ## 后端
 
@@ -83,7 +85,7 @@ r.answers["urgency"].score          # 按概率加权的等级期望值
 | `openai`（可选，任意 OpenAI 兼容接口） | `logprobs` + `top_logprobs`（取前 20）。模型不返回 logprobs 时自动退回到一次请求采样 `n` 个答案，标记为 `estimated` | 共享部分放在消息最前面，命中 OpenAI 自动提示缓存或 vLLM / SGLang 的 prefix caching | 生产环境推荐：`vllm serve <model> --enable-prefix-caching`，再用 `examples/vllm.json` 指过去 |
 | `anthropic`（可选，Claude，官方 SDK） | Claude 的 Messages API **不返回 logprobs**，只能估计：`sampling`（结构化输出把答案限定在选项里，采样 k 次，Dirichlet 平滑频率）或 `verbalized`（一次调用让模型给出每个选项的概率） | 输入作为单独的内容块并加 `cache_control`，第一题之后从提示缓存读 | 答案一律 `estimated=true`；verbalized 概率建议先校准再用 |
 
-关于不支持 logprobs 的模型，这里的做法是**如实标注而不是假装精确**：估计出来的概率会带 `estimated: true` 和对应的 `method`，下游可以按需区别对待（比如在 cascade 里只把它放在最后一级）。
+**判断概率是否为估算值，先看 `estimated`。** 如果 top-k 缺少某个标签，后端会为它补一个估计值，此时 `method` 仍是 `logprob`，但 `estimated` 为真。合并多个结果时，只要有一个参与计算的结果来自估算，答案就标记为估算；混合方法按 `sampling`、`verbalized`、`logprob` 的顺序显示第一个实际用过的方法。
 
 ## 编排模式（Orchestrator）
 
@@ -105,7 +107,7 @@ opendecisions serve --config examples/cascade.json
 上面的例子第二、三级要用到可选的 OpenAI / Claude 后端，需要对应的 key。没有 key 时每一级都可以是 `local`，比如小模型在前、大模型在后。
 
 - **cascade**：第一级回答全部问题；校准后置信度低于 `min_confidence` 的题才升级到下一级，依此类推。大部分简单题在本地一次共享前缀推理里答完，只有少量难题花 API 的钱。每个答案标明由哪个后端给出、是否升级过。
-- **ensemble**：每一级都回答所有题，按 `weight` 平均概率分布，适合当更稳的“评审团”。
+- **ensemble**：按 `weight` 加权平均各级的概率分布。权重必须非负，且总和为有限正数。权重为 0 的阶段不参与打分，也不会发起推理请求。
 
 阈值只在校准过的概率上才有意义，所以建议每一级先跑一次 `opendecisions calibrate`。
 
@@ -122,7 +124,9 @@ opendecisions calibrate --model Qwen/Qwen2.5-1.5B-Instruct --data examples/calib
 opendecisions serve --model Qwen/Qwen2.5-1.5B-Instruct --calibration calibration.json
 ```
 
-命令会留出 30% 做验证，打印校准前后的准确率、NLL 和 ECE。温度缩放不改变 argmax，所以不会影响准确率。
+默认按不同的 `input` 分组留出约 30% 做验证，同一输入的所有题只会出现在一侧。至少 10 行且有两个不同输入时才留出验证集；上面的 4 行示例只打印训练集指标。用 `--holdout 0` 可关闭验证，允许范围为 `[0, 1)`。训练集中必须有至少两条同一题型的样本，否则不会写入校准文件。多级配置请逐级校准。
+
+命令打印校准前后的准确率、NLL 和 ECE。温度缩放不改变 argmax，所以不会影响准确率。
 
 ## 基准：逐题调用 vs 共享前缀
 
@@ -232,7 +236,11 @@ To change the code or run the examples (`examples/`) and benchmarks (`benchmarks
 | `openai` (optional) | `logprobs`/`top_logprobs`; if the model returns none, falls back to sampling `n` answers in one request (`estimated: true`) | shared part first, so OpenAI automatic caching or vLLM/SGLang prefix caching kicks in |
 | `anthropic` (optional) | the Messages API exposes no logprobs, so estimates only: `sampling` (answers constrained to the labels with structured outputs, smoothed frequencies) or `verbalized` (the model states a probability per label) — always `estimated: true` | the input is its own content block with `cache_control` |
 
-Estimated probabilities are labelled as such rather than passed off as exact.
+Check `estimated` even for `method="logprob"`: a missing label in the provider's top-k receives an estimated floor. Contextual calibration and ensembles carry forward any contributing estimate, reporting the first applicable method in the order `sampling`, `verbalized`, `logprob`. Ensemble weights must be nonnegative with a positive finite sum. Zero-weight stages do not score requests.
+
+Usage includes all executed stages and contextual calibration calls. A hit on any call sets `prefix_cache_hit`. Reused tokens are summed and the longest prefix length is reported. Reuse across questions on a cold request is not itself a cache hit.
+
+The calibration CLI holds out about 30% of distinct inputs, keeping all questions for one input together. Fewer than ten rows or only one distinct input means training metrics only. Use `--holdout 0` to disable validation. Fit each stage separately, with at least two training rows of one question type.
 
 ### Benchmark
 

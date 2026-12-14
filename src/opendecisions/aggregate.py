@@ -21,6 +21,13 @@ class TaskScore:
     method: str = "logprob"
     estimated: bool = False
 
+    def include_provenance(self, other: "TaskScore") -> None:
+        """Keep the estimation flag and the most indirect contributing method."""
+        self.estimated |= other.estimated
+        methods = ("logprob", "verbalized", "sampling")
+        if methods.index(other.method) > methods.index(self.method):
+            self.method = other.method
+
 
 def softmax(x: np.ndarray, temperature: float = 1.0) -> np.ndarray:
     z = np.asarray(x, dtype=np.float64) / temperature

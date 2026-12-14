@@ -4,9 +4,10 @@ Works with OpenAI and with any server that speaks the same API: vLLM, SGLang,
 llama.cpp server, Ollama, LM Studio, OpenRouter, Together, DeepSeek and others.
 
 Probabilities come from ``logprobs`` / ``top_logprobs`` of the first answer token.
-Not every model returns them (OpenAI's reasoning models, for example, do not). When a
-response has no log-probabilities the backend falls back to sampling ``n`` answers
-in one request and uses smoothed frequencies; those answers are marked
+Missing labels receive a floor and are flagged as estimates, still using the
+``logprob`` method. When a response has no log-probabilities the backend
+falls back to sampling ``n`` answers in one request and uses smoothed frequencies;
+those answers are marked
 ``estimated=True, method="sampling"`` so callers can tell the difference.
 """
 
@@ -62,7 +63,7 @@ class OpenAICompatBackend(Backend):
         self._add_usage(usage, data)
         content = ((data.get("choices") or [{}])[0].get("logprobs") or {}).get("content") or []
         if content and content[0].get("top_logprobs"):
-            return TaskScore(self._from_top_logprobs(content[0]["top_logprobs"], task.labels)), usage
+            return self._from_top_logprobs(content[0]["top_logprobs"], task.labels), usage
 
         # no log-probabilities: estimate by sampling n answers in one request
         body = {**base, "max_tokens": 8, "temperature": 1.0, "n": self.fallback_samples}
@@ -73,18 +74,17 @@ class OpenAICompatBackend(Backend):
         return TaskScore(counts_to_log_scores(answers, task.labels), method="sampling", estimated=True), usage
 
     @staticmethod
-    def _from_top_logprobs(top: list[dict], labels: list[str]) -> list[float]:
+    def _from_top_logprobs(top: list[dict], labels: list[str]) -> TaskScore:
         buckets: list[list[float]] = [[] for _ in labels]
         for entry in top:
             i = match_label(entry.get("token", ""), labels)
             if i is not None:
                 buckets[i].append(float(entry["logprob"]))
-        seen = [lp for b in buckets for lp in b]
         # labels outside the top-k get less mass than the least likely token returned
         floor = (min(float(e["logprob"]) for e in top) if top else 0.0) - math.log(2)
-        if not seen:
+        if not any(buckets):
             floor = 0.0  # nothing matched: uniform
-        return [logsumexp(b) if b else floor for b in buckets]
+        return TaskScore([logsumexp(b) if b else floor for b in buckets], estimated=not all(buckets))
 
     @staticmethod
     def _add_usage(usage: Usage, data: dict) -> None:

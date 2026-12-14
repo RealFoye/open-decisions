@@ -6,7 +6,7 @@ import argparse
 import json
 import random
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -75,16 +75,39 @@ def _report(name: str, cal, examples) -> str:
             f"nll={np.mean(nll):.4f} ece={expected_calibration_error(conf, correct):.4f}")
 
 
+def _split_rows(rows: list[dict], holdout: float) -> tuple[list[dict], list[dict]]:
+    """Keep questions about the same input on the same side of the split."""
+    inputs = list(dict.fromkeys(r["input"] for r in rows))
+    if holdout == 0 or len(rows) < 10 or len(inputs) < 2:
+        return rows, []
+    random.Random(0).shuffle(inputs)
+    held_inputs = set(inputs[:max(1, int(len(inputs) * holdout))])
+    train = [r for r in rows if r["input"] not in held_inputs]
+    held = [r for r in rows if r["input"] in held_inputs]
+    return train, held
+
+
 def cmd_calibrate(args) -> None:
     from .calibration import Calibrator
     from .config import build_service
 
+    if not 0 <= args.holdout < 1:
+        raise SystemExit("--holdout must be at least 0 and less than 1")
+    spec = _spec_from_args(args)
+    if "stages" in spec:
+        raise SystemExit("calibrate requires a single backend; calibrate each stage separately")
+    output = Path(args.output)
+    if output.exists() and any(output.samefile(p) for p in (args.data, args.config) if p):
+        raise SystemExit("calibration output must not overwrite the data or backend config")
     rows = [json.loads(line) for line in Path(args.data).read_text().splitlines() if line.strip()]
-    service = build_service(_spec_from_args(args))
-    examples = collect_examples(service, rows)
-    random.Random(0).shuffle(examples)
-    n_hold = int(len(examples) * args.holdout) if len(examples) >= 10 else 0
-    held, train = examples[:n_hold], examples[n_hold:]
+    train_rows, held_rows = _split_rows(rows, args.holdout)
+    counts = Counter(r["question"]["type"] for r in train_rows)
+    if max(counts.values(), default=0) < 2:
+        raise SystemExit("calibrate needs at least two training rows of the same question type; "
+                         "add examples or reduce --holdout")
+    service = build_service(spec)
+    train = collect_examples(service, train_rows)
+    held = collect_examples(service, held_rows)
     cal = Calibrator.fit(train, platt_for_noul=not args.no_platt)
     cal.save(args.output)
     print(f"saved {args.output}: {json.dumps(cal.to_dict())}")
@@ -99,7 +122,7 @@ def main(argv: list[str] | None = None) -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def common(sp):
-        sp.add_argument("--config", help="JSON config (single backend or orchestrator)")
+        sp.add_argument("--config", help="JSON backend config (only serve accepts orchestrators)")
         sp.add_argument("--backend", default="local", choices=["local", "openai", "anthropic"])
         sp.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct")
         sp.add_argument("--device", default=None, help="local backend: cpu, cuda, mps, ...")
@@ -118,7 +141,8 @@ def main(argv: list[str] | None = None) -> None:
     common(c)
     c.add_argument("--data", required=True, help='JSONL rows: {"input", "question", "label"}')
     c.add_argument("--output", "-o", default="calibration.json")
-    c.add_argument("--holdout", type=float, default=0.3)
+    c.add_argument("--holdout", type=float, default=0.3,
+                   help="fraction of distinct inputs for validation (default 0.3; 0 disables)")
     c.add_argument("--no-platt", action="store_true")
     c.set_defaults(fn=cmd_calibrate)
 

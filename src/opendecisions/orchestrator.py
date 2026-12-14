@@ -17,6 +17,7 @@ chain of open-source models and API models:
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass
 
@@ -35,21 +36,16 @@ class Stage:
     weight: float = 1.0           # ensemble weight
 
 
-def _add_usage(total: Usage, u: Usage) -> None:
-    total.total_input_tokens += u.total_input_tokens
-    total.total_output_tokens += u.total_output_tokens
-    total.total_tokens += u.total_tokens
-    total.prefix_tokens = max(total.prefix_tokens, u.prefix_tokens)
-    total.prefix_tokens_reused += u.prefix_tokens_reused
-    total.remote_calls += u.remote_calls
-
-
 class Orchestrator:
     def __init__(self, stages: list[Stage], strategy: str = "cascade", label_style: str = "letters"):
         if not stages:
             raise ValueError("need at least one stage")
         if strategy not in ("cascade", "ensemble"):
             raise ValueError("strategy must be 'cascade' or 'ensemble'")
+        if strategy == "ensemble":
+            total = sum(s.weight for s in stages)
+            if not math.isfinite(total) or total <= 0 or any(s.weight < 0 for s in stages):
+                raise ValueError("ensemble weights must be nonnegative with a positive finite sum")
         self.stages = stages
         self.strategy = strategy
         self.label_style = label_style
@@ -67,23 +63,24 @@ class Orchestrator:
 
         if self.strategy == "ensemble":
             acc = [np.zeros(len(t.labels)) for t in tasks]
-            wsum = 0.0
-            estimated = [False] * len(tasks)
+            wsum = sum(s.weight for s in self.stages)
+            sources = [TaskScore([]) for _ in tasks]
             for stage in self.stages:
+                if stage.weight == 0:
+                    continue
                 probs, res = stage.service.score_tasks(text, tasks)
-                _add_usage(usage, res.usage)
-                wsum += stage.weight
+                usage.add(res.usage)
+                weight = stage.weight / wsum
                 for i, p in enumerate(probs):
-                    acc[i] += stage.weight * p
-                    estimated[i] |= res.scores[i].estimated
+                    acc[i] += weight * p
+                    sources[i].include_provenance(res.scores[i])
             for i, t in enumerate(tasks):
-                score = TaskScore([], method="logprob" if not estimated[i] else "sampling", estimated=estimated[i])
-                answers[t.key] = to_answer(t, acc[i] / wsum, score, "ensemble")
+                answers[t.key] = to_answer(t, acc[i], sources[i], "ensemble")
         else:
             pending = list(tasks)
             for n, stage in enumerate(self.stages):
                 probs, res = stage.service.score_tasks(text, pending)
-                _add_usage(usage, res.usage)
+                usage.add(res.usage)
                 last = n == len(self.stages) - 1
                 still = []
                 for t, p, s in zip(pending, probs, res.scores):
