@@ -75,6 +75,18 @@ def test_contextual_calibration_runs(model, tok, questions):
     assert sum(r.answers["category"].probabilities.values()) == pytest.approx(1, abs=1e-4)
 
 
+def test_contextual_prior_does_not_fake_cache_hits(model, tok, questions):
+    # The content-free prior is cached after the first request; that must not make a
+    # brand-new input look like a cache hit.
+    svc = DecisionService(LocalBackend(model, tok, prompt_format="plain"), contextual=True)
+    fresh = [svc.decide(DecisionRequest(input=f"new ticket {i}", questions=questions)).usage
+             for i in range(3)]
+    assert [u.prefix_cache_hit for u in fresh] == [False, False, False]
+    assert fresh[2].prefix_tokens_reused > fresh[0].prefix_tokens_reused  # prior reuse still counted
+    repeat = svc.decide(DecisionRequest(input="new ticket 0", questions=questions)).usage
+    assert repeat.prefix_cache_hit
+
+
 def test_chat_template_prompt(model, tok, questions):
     tok_chat = tok.__class__(tokenizer_object=tok.backend_tokenizer, bos_token="<s>", eos_token="</s>",
                              pad_token="<pad>", unk_token="<unk>")

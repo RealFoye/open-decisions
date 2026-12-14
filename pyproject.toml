@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-decisions"
-version = "0.1.0"
+version = "0.1.1"
 description = "Self-hosted Decisions API: calibrated probabilities for hundreds of yes/no, choice and rating questions in one pass, with shared-prefix KV reuse."
 readme = "README.md"
 license = "Apache-2.0"

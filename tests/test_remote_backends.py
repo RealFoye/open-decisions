@@ -86,7 +86,8 @@ def test_contextual_prior_usage_and_sampling_provenance():
     r = DecisionService(b, contextual=True).decide(req)
     assert r.usage.remote_calls == 3
     assert (r.usage.total_input_tokens, r.usage.total_output_tokens, r.usage.total_tokens) == (18, 6, 24)
-    assert r.usage.prefix_cache_hit and r.usage.prefix_tokens_reused == 8
+    # Reuse by the cached prior is counted, but only the real input decides the hit flag.
+    assert not r.usage.prefix_cache_hit and r.usage.prefix_tokens_reused == 8
     assert r.answers["spam"].estimated and r.answers["spam"].method == "sampling"
 
 

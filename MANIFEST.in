@@ -1,3 +1,4 @@
+include CHANGELOG.md
 graft tests
 graft examples
 graft benchmarks

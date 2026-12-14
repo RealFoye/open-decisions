@@ -70,7 +70,7 @@ r.answers["urgency"].score          # 按概率加权的等级期望值
 
 每个答案还带 `method`（`logprob` / `sampling` / `verbalized`）、`estimated`（是否是估计值）、`backend`、`escalated`。每次 1–1000 题，题目 key 匹配 `[A-Za-z0-9_-]{1,64}`。
 
-`usage` 汇总实际执行的各级后端和 contextual 校准的额外调用。任一调用命中缓存，`prefix_cache_hit` 就为真；`prefix_tokens` 取最长前缀，`prefix_tokens_reused` 累加复用量。冷启动时，同一请求的多道题也能共享前缀，所以复用量可以大于零而命中标记仍为假。
+`usage` 汇总实际执行的各级后端和 contextual 校准的额外调用。`prefix_cache_hit` 只看这次请求的输入：任一级后端对它命中缓存就为真；contextual 校准那次额外调用（固定的空白输入，总在缓存里）的复用量照常计入，但不影响这个标记。`prefix_tokens` 取最长前缀，`prefix_tokens_reused` 累加复用量。冷启动时，同一请求的多道题也能共享前缀，所以复用量可以大于零而命中标记仍为假。
 
 ## 后端
 
@@ -238,7 +238,7 @@ To change the code or run the examples (`examples/`) and benchmarks (`benchmarks
 
 Check `estimated` even for `method="logprob"`: a missing label in the provider's top-k receives an estimated floor. Contextual calibration and ensembles carry forward any contributing estimate, reporting the first applicable method in the order `sampling`, `verbalized`, `logprob`. Ensemble weights must be nonnegative with a positive finite sum. Zero-weight stages do not score requests.
 
-Usage includes all executed stages and contextual calibration calls. A hit on any call sets `prefix_cache_hit`. Reused tokens are summed and the longest prefix length is reported. Reuse across questions on a cold request is not itself a cache hit.
+Usage includes all executed stages and contextual calibration calls. `prefix_cache_hit` describes the request's own input: it is set when any stage hits the cache for that input. The contextual prior (a fixed content-free input that stays cached) adds its reused tokens but never sets the flag. Reused tokens are summed and the longest prefix length is reported. Reuse across questions on a cold request is not itself a cache hit.
 
 The calibration CLI holds out about 30% of distinct inputs, keeping all questions for one input together. Fewer than ten rows or only one distinct input means training metrics only. Use `--holdout 0` to disable validation. Fit each stage separately, with at least two training rows of one question type.
 

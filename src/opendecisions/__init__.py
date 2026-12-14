@@ -4,7 +4,7 @@ Score up to 1,000 yes/no, multiple-choice and rating questions against one share
 input in a single request, and get calibrated probabilities back instead of text.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .calibration import Calibrator  # noqa: E402
 from .client import DecisionsClient  # noqa: E402

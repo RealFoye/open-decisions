@@ -35,7 +35,11 @@ class DecisionService:
         probs = [self.calibrator.apply(t.question.type, s.log_scores) for t, s in zip(tasks, res.scores)]
         if self.contextual:
             cf = self.backend.score(CONTENT_FREE_INPUT, tasks)
+            # The content-free prior is the same text on every request and stays cached,
+            # so its hit says nothing about this input: count its cost, keep the input's flag.
+            input_hit = res.usage.prefix_cache_hit
             res.usage.add(cf.usage)
+            res.usage.prefix_cache_hit = input_hit
             for i, (t, s) in enumerate(zip(tasks, cf.scores)):
                 res.scores[i].include_provenance(s)
                 prior = self.calibrator.apply(t.question.type, s.log_scores)
