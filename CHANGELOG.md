@@ -2,7 +2,7 @@
 
 All notable changes to open-decisions are recorded here.
 
-## 0.1.1 (unreleased)
+## 0.1.1 (2026-12-14)
 
 ### Fixed
 
