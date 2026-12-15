@@ -13,6 +13,18 @@
      …   q1000                ─┘
 ```
 
+## 让你的 agent 来装
+
+把下面这段复制给你的编程 agent（Claude Code、Codex、Antigravity 等）：
+
+```text
+帮我安装 open-decisions：https://github.com/RealFoye/open-decisions
+先读这个仓库里的 AGENTS.md 和 docs/AGENT_START.md，并按里面的步骤做：装任何东西之前，先问清我的需求，把方案给我确认。
+装完运行 `opendecisions verify`，然后告诉我装在哪里、怎么启动、第一件可以试的事。
+```
+
+agent 会先问你几个问题（拿来做什么、装在哪、能不能下载模型），然后装进一个独立的虚拟环境，最后用 `opendecisions verify` 自检。这个自检不联网、不下载，全部正常时最后一行是 `RESULT: PASS`。具体步骤写在 [AGENTS.md](AGENTS.md) 和 [docs/AGENT_START.md](docs/AGENT_START.md) 里。想自己手动装，看下面的「快速开始」。
+
 ## 为什么做这个
 
 2026 年 11 月 11 日谷歌发布了闭源的 Gemini Decisions API（模型 `gemini-decision-1`）：不生成文本，只给封闭集合的问题打概率，一次最多 1000 题，用于工具选择、策略检查、模型路由、内容审核这类“小决定”。这类需求在 Agent 系统里无处不在，但开源这边目前只有“调一下 API 读 logprobs”的薄封装：每道题一次完整调用，长输入被重复计算上百次，概率也没有校准。
@@ -29,6 +41,7 @@ open-decisions 把它做成一个可以自己部署的服务：
 
 ```bash
 pip install "open-decisions[local,server]"   # CPU 用户可先装 CPU 版 torch；要用 Claude 后端再加上 anthropic
+opendecisions verify                         # 离线自检，最后一行应为 RESULT: PASS
 
 opendecisions serve --model Qwen/Qwen2.5-1.5B-Instruct --port 8000
 curl -s localhost:8000/v1beta/decisions -H 'content-type: application/json' \

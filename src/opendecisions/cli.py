@@ -117,6 +117,12 @@ def cmd_calibrate(args) -> None:
             print(_report(f"{name} after ", cal, ex))
 
 
+def cmd_verify(args) -> None:
+    from .verify import run
+
+    raise SystemExit(0 if run(args.model, args.device, args.dtype) else 1)
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="opendecisions")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -145,6 +151,13 @@ def main(argv: list[str] | None = None) -> None:
                    help="fraction of distinct inputs for validation (default 0.3; 0 disables)")
     c.add_argument("--no-platt", action="store_true")
     c.set_defaults(fn=cmd_calibrate)
+
+    v = sub.add_parser("verify", help="check the installation (offline unless --model is given)")
+    v.add_argument("--model", default=None,
+                   help="also load this Hugging Face model and answer a sample request (downloads weights)")
+    v.add_argument("--device", default=None, help="with --model: cpu, cuda, mps, ...")
+    v.add_argument("--dtype", default=None, help="with --model: float32, bfloat16, float16 or auto")
+    v.set_defaults(fn=cmd_verify)
 
     args = p.parse_args(argv)
     args.fn(args)

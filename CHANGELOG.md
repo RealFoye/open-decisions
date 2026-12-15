@@ -4,6 +4,11 @@ All notable changes to open-decisions are recorded here.
 
 ## Unreleased
 
+### Added
+
+- **`opendecisions verify`**, an offline self-check of the installation. It checks Python, the core package, the local backend (on a tiny model built in memory, including that shared-prefix scores match per-question scores) and the HTTP server (in-process, no port), and reports optional parts and API-key variables without printing their values. Each line is `PASS`, `FAIL`, `SKIP` or `INFO`; the last line is `RESULT: PASS` or `RESULT: FAIL` with exit code 0 or 1. `--model` also loads a real model, which downloads weights.
+- **Agent installation guide.** A copy-paste prompt at the top of both READMEs, `AGENTS.md`, and step-by-step instructions in `docs/AGENT_START.md`: ask the user and confirm a plan first, install into a virtual environment, verify, then report where it is installed, how to start it and what to try first.
+
 ### Changed
 
 - **README split by language.** `README.md` is now the complete English README (also shown on PyPI) and `README.zh-CN.md` the complete Chinese one, with the same content and a language switch at the top of each. Previously one file held the full Chinese text and a shorter English summary.

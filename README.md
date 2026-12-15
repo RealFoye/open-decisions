@@ -13,6 +13,18 @@ English | [简体中文](https://github.com/RealFoye/open-decisions/blob/main/RE
      …   q1000                ─┘
 ```
 
+## Install with your agent
+
+Copy this to your coding agent (Claude Code, Codex, Antigravity, …):
+
+```text
+Install open-decisions from https://github.com/RealFoye/open-decisions.
+First read AGENTS.md and docs/AGENT_START.md in that repository and follow them: ask me what I need and confirm the plan before installing anything.
+When done, run `opendecisions verify`, then tell me where it is installed, how to start it and the first thing to try.
+```
+
+The agent asks a few questions (what you need it for, where to install, whether it may download a model), installs into a virtual environment and checks the result with `opendecisions verify`. That self-check is offline, downloads nothing and ends with `RESULT: PASS` when everything works. The steps are in [AGENTS.md](https://github.com/RealFoye/open-decisions/blob/main/AGENTS.md) and [docs/AGENT_START.md](https://github.com/RealFoye/open-decisions/blob/main/docs/AGENT_START.md). To install by hand, see Quick start below.
+
 ## Why this exists
 
 On 11 November 2026 Google released the closed Gemini Decisions API (model `gemini-decision-1`). Instead of generating text, it scores closed-set questions, up to 1,000 per request, for "small decisions" such as tool selection, policy checks, model routing and content moderation. Agent systems need this everywhere, but the open-source side only has thin "call the API and read logprobs" wrappers: one full call per question, a long input recomputed hundreds of times, and uncalibrated probabilities.
@@ -29,6 +41,7 @@ open-decisions turns it into a service you can run yourself:
 
 ```bash
 pip install "open-decisions[local,server]"   # on CPU-only machines you can install the CPU build of torch first; add anthropic for the Claude backend
+opendecisions verify                         # offline self-check; the last line should be RESULT: PASS
 
 opendecisions serve --model Qwen/Qwen2.5-1.5B-Instruct --port 8000
 curl -s localhost:8000/v1beta/decisions -H 'content-type: application/json' \

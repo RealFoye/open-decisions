@@ -1,5 +1,7 @@
 include CHANGELOG.md
 include README.zh-CN.md
+include AGENTS.md
+graft docs
 graft tests
 graft examples
 graft benchmarks
