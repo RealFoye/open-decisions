@@ -2,6 +2,12 @@
 
 All notable changes to open-decisions are recorded here.
 
+## Unreleased
+
+### Changed
+
+- **README split by language.** `README.md` is now the complete English README (also shown on PyPI) and `README.zh-CN.md` the complete Chinese one, with the same content and a language switch at the top of each. Previously one file held the full Chinese text and a shorter English summary.
+
 ## 0.1.1 (2026-12-14)
 
 ### Fixed
