@@ -4,6 +4,8 @@ English | [简体中文](https://github.com/RealFoye/open-decisions/blob/main/RE
 
 **A self-hosted, open-source Decisions API: one request answers hundreds of yes/no, multiple-choice and rating questions about the same input, and returns calibrated probabilities instead of generated text.**
 
+Use it for LLM text classification, LLM-as-a-judge grading, tool selection, model routing and content moderation. It runs a local Hugging Face model, with no API key needed.
+
 ```text
             ┌────────── shared prefix (computed once) ──────────┐
   request ─▶ [system + input document / ticket / chat …] ──prefill──▶ KV cache ──┐

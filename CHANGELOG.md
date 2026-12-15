@@ -2,6 +2,16 @@
 
 All notable changes to open-decisions are recorded here.
 
+## Unreleased
+
+### Added
+
+- **Privacy check.** `scripts/privacy_check.py` (standard library only) scans the files that would be committed for personal home-directory paths, email addresses, private keys and API tokens (OpenAI, Anthropic, GitHub, Hugging Face, AWS, Google, Slack), and prints findings with the matched text masked. It runs with every `pytest` run, so CI fails if anything slips in.
+
+### Changed
+
+- The README opening names the main uses (LLM text classification, LLM-as-a-judge, tool selection, model routing, content moderation) in both languages.
+
 ## 0.1.2 (2026-12-15)
 
 ### Added

@@ -16,6 +16,6 @@ Follow [docs/AGENT_START.md](docs/AGENT_START.md):
 - Set up with `pip install -e ".[dev]"`. Run `pytest -q` (offline, a few seconds) and `opendecisions verify` before pushing.
 - Code lives in `src/opendecisions/`: `schema.py` (request and response), `prompts.py` and `aggregate.py` (questions to prompts, scores to answers), `backends/` (`local.py`, `openai_compat.py`, `anthropic_backend.py`), `calibration.py`, `service.py`, `orchestrator.py`, `server.py`, `client.py`, `cli.py` and `verify.py`. Benchmarks are in `benchmarks/`, examples in `examples/`.
 - When behaviour changes, update both `README.md` (English) and `README.zh-CN.md` (Chinese) so they stay in sync, and add an entry to `CHANGELOG.md`.
-- Never commit personal paths, email addresses, API keys or downloaded model weights.
+- Never commit personal paths, email addresses, API keys or downloaded model weights. `python scripts/privacy_check.py` scans what would be committed; it also runs inside `pytest`.
 - Report only results you measured. Mark estimates as estimates, as the code does with `estimated`.
 - Releases: set the same version in `pyproject.toml` and `src/opendecisions/__init__.py`, then publish a GitHub Release named `vX.Y.Z`; `.github/workflows/publish.yml` uploads it to PyPI.
